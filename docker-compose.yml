@@ -1,0 +1,103 @@
+﻿# TripSphere local stack. Ports are offset (x110 / x442 / x389) to avoid clashing with other local projects.
+name: tripsphere
+
+x-api-env: &api-env
+  NODE_ENV: production
+  PORT: "4110"
+  DATABASE_URL: postgres://${POSTGRES_USER:-tripsphere}:${POSTGRES_PASSWORD:-tripsphere}@postgres:5432/${POSTGRES_DB:-tripsphere}
+  REDIS_URL: redis://redis:6379
+  PRICING_SERVICE_URL: http://pricing:8110
+  JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env}
+  JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?set JWT_REFRESH_SECRET in .env}
+  PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:?set PAYMENT_WEBHOOK_SECRET in .env}
+  CORS_ORIGINS: http://localhost:3110
+  HOLD_TTL_MINUTES: ${HOLD_TTL_MINUTES:-10}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-tripsphere}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tripsphere}
+      POSTGRES_DB: ${POSTGRES_DB:-tripsphere}
+    ports: ["127.0.0.1:5442:5432"]   # bound to localhost only
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports: ["127.0.0.1:6389:6379"]
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  pricing:
+    build: ./pricing-service
+    ports: ["127.0.0.1:8110:8110"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8110/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  # One-shot: apply migrations and load synthetic seed data into an empty database
+  seed:
+    build: ./backend
+    environment: *api-env
+    # Seeds only an empty database, so restarts keep your data. Full reset: docker compose run --rm seed node src/db/seed.js
+    command: ["node", "src/db/seed.js", "--if-empty"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    build: ./backend
+    environment:
+      <<: *api-env
+      RUN_MIGRATIONS: "false"
+      IN_PROCESS_SWEEPER: "false"
+    ports: ["127.0.0.1:4110:4110"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      pricing: { condition: service_healthy }
+      seed: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  worker:
+    build: ./backend
+    command: ["node", "src/worker.js"]
+    environment:
+      <<: *api-env
+      MOCKPAY_WEBHOOKS: "false"
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -f worker.js >/dev/null"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./frontend
+      args: { BACKEND_URL: http://api:4110 }
+    ports: ["127.0.0.1:3110:3110"]
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:
+

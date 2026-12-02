@@ -1,0 +1,18 @@
+{
+  "currency": "INR",
+  "check_in": "2027-01-10",
+  "check_out": "2027-01-13",
+  "units": 1,
+  "guests": 3,
+  "base_occupancy": 2,
+  "extra_guest_fee": "800.00",
+  "nights": [
+    {"date": "2027-01-10", "base_rate": "6500.00", "occupancy_ratio": "0.40"},
+    {"date": "2027-01-11", "base_rate": "6500.00", "occupancy_ratio": "0.70"},
+    {"date": "2027-01-12", "base_rate": "6500.00", "occupancy_ratio": "0.90"}
+  ],
+  "seasonal_rates": [{"name": "Peak winter", "start_date": "2026-12-20", "end_date": "2027-01-15", "multiplier": "1.200"}],
+  "rate_plan": {"name": "Non-refundable saver", "discount_pct": "10", "extra_per_night": "0", "min_nights": 1},
+  "promo_code": "WELCOME10",
+  "tax": {"type": "IN_GST"}
+}

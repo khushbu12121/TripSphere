@@ -1,0 +1,44 @@
+@import "tailwindcss";
+@import "@fontsource-variable/bricolage-grotesque";
+@import "@fontsource-variable/figtree";
+
+/* TripSphere tokens
+   ink      #10232A  text
+   lagoon   #0E4A52  primary (deep backwater teal)
+   seaglass #DCEBE8  quiet surfaces
+   mist     #F3F7F6  page tint
+   marigold #F4A71D  single accent: primary CTAs, selected states
+   chili    #C2412D  errors / destructive */
+@theme {
+  --color-ink: #10232a;
+  --color-ink-soft: #4a5d63;
+  --color-lagoon: #0e4a52;
+  --color-lagoon-deep: #08343a;
+  --color-lagoon-light: #2b7a78;
+  --color-seaglass: #dcebe8;
+  --color-mist: #f3f7f6;
+  --color-line: #d5e0de;
+  --color-marigold: #f4a71d;
+  --color-marigold-deep: #d98b00;
+  --color-chili: #c2412d;
+  --color-leaf: #2f7d4f;
+  --font-display: "Bricolage Grotesque Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Figtree Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+html { color: var(--color-ink); background: #fff; }
+body { font-family: var(--font-sans); font-size: 16px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0.015em; }
+:focus-visible { outline: 3px solid var(--color-marigold); outline-offset: 2px; border-radius: 6px; }
+::selection { background: var(--color-marigold); color: var(--color-ink); }
+
+/* Ticket perforation used by the search bar: the one decorative motif */
+.perforation { background-image: radial-gradient(circle, var(--color-line) 1.5px, transparent 1.6px); background-size: 2px 9px; background-repeat: repeat-y; width: 2px; }
+.ticket-notch { position: relative; }
+.ticket-notch::before, .ticket-notch::after { content: ""; position: absolute; left: -11px; width: 22px; height: 22px; border-radius: 9999px; background: var(--notch-bg, #0e4a52); }
+.ticket-notch::before { top: -11px; }
+.ticket-notch::after { bottom: -11px; }
+
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+.rise { animation: rise .6s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }

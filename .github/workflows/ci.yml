@@ -1,0 +1,104 @@
+# Prepared for Assessment 11 (CI/CD). NOT executed as part of this local build.
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+jobs:
+  pricing-service:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: pricing-service } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements-dev.txt
+      - run: pytest -q
+      - run: python bench.py
+
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: tripsphere, POSTGRES_PASSWORD: tripsphere, POSTGRES_DB: tripsphere_test }
+        ports: ["5442:5432"]
+        options: --health-cmd "pg_isready -U tripsphere" --health-interval 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: backend/package-lock.json }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Start pricing service (for Express ↔ FastAPI parity tests)
+        working-directory: pricing-service
+        run: pip install -r requirements.txt && (uvicorn app.main:app --port 8110 &) && sleep 3
+      - working-directory: backend
+        run: npm ci && npm test
+        env: { TEST_DATABASE_URL: "postgres://tripsphere:tripsphere@localhost:5442/tripsphere_test" }
+      - name: Dependency audit
+        working-directory: backend
+        run: npm audit --omit=dev --audit-level=high
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: frontend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  images:
+    needs: [pricing-service, backend, frontend]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Docker images
+        run: docker compose --env-file .env.example build
+
+      - name: Scan API image
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: tripsphere-api
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Scan Worker image
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: tripsphere-worker
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Scan Web image
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: tripsphere-web
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Scan Pricing image
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: tripsphere-pricing
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+  deploy-staging:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [images]
+    runs-on: ubuntu-latest
+    environment: staging   # protected environment with required reviewers = release approval
+    steps:
+      - run: echo "Deployment intentionally not configured in this submission — see docs/DEPLOYMENT.md"

@@ -1,0 +1,20 @@
+
+ RUN  v5.1.2 /home/claude/tripsphere/frontend
+
+ ✓ src/test/booking-ui.test.tsx > search validation > accepts a valid stay 1ms
+ ✓ src/test/booking-ui.test.tsx > search validation > rejects past check-in 0ms
+ ✓ src/test/booking-ui.test.tsx > search validation > rejects check-out before check-in 0ms
+ ✓ src/test/booking-ui.test.tsx > search validation > rejects stays over 30 nights 0ms
+ ✓ src/test/booking-ui.test.tsx > search validation > counts nights across months 0ms
+ ✓ src/test/booking-ui.test.tsx > SearchTicket > navigates to search results with the chosen criteria 105ms
+ ✓ src/test/booking-ui.test.tsx > SearchTicket > shows an error and does not navigate for invalid dates 33ms
+ ✓ src/test/booking-ui.test.tsx > PriceBreakdown > shows every line item and the exact total 9ms
+ ✓ src/test/booking-ui.test.tsx > StatusBadge > humanises status names 3ms
+ ✓ src/test/booking-ui.test.tsx > api client > refreshes once on 401 and retries the request with the new token 2ms
+ ✓ src/test/booking-ui.test.tsx > api client > surfaces API error codes and messages 1ms
+
+ Test Files  1 passed (1)
+      Tests  11 passed (11)
+   Start at  12:54:32
+   Duration  1.29s (environment 48%, import 17%, tests 14%, transform 11%, setup 9%)
+

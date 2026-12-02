@@ -1,0 +1,7 @@
+{
+    "policy_applied": "late_cancellation",
+    "hours_before_check_in": "28.0",
+    "fee": "12403.18",
+    "refund_amount": "12403.18",
+    "explanation": "Cancelled within 48h of check-in: 50% fee applies."
+}

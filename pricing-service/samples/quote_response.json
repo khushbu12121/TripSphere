@@ -1,0 +1,58 @@
+{
+    "currency": "INR",
+    "nights": 3,
+    "units": 1,
+    "guests": 3,
+    "nightly": [
+        {
+            "date": "2027-01-10",
+            "base_rate": "6500.00",
+            "season": "Peak winter",
+            "seasonal_multiplier": "1.200",
+            "occupancy_adjustment_pct": "0.00",
+            "rate": "7800.00"
+        },
+        {
+            "date": "2027-01-11",
+            "base_rate": "6500.00",
+            "season": "Peak winter",
+            "seasonal_multiplier": "1.200",
+            "occupancy_adjustment_pct": "8.00",
+            "rate": "8424.00"
+        },
+        {
+            "date": "2027-01-12",
+            "base_rate": "6500.00",
+            "season": "Peak winter",
+            "seasonal_multiplier": "1.200",
+            "occupancy_adjustment_pct": "15.00",
+            "rate": "8970.00"
+        }
+    ],
+    "room_subtotal": "25194.00",
+    "extra_guest_total": "2400.00",
+    "plan_extras_total": "0.00",
+    "subtotal": "27594.00",
+    "discounts": [
+        {
+            "code": "RATE_PLAN",
+            "label": "Non-refundable saver (10% off)",
+            "amount": "2759.40"
+        },
+        {
+            "code": "WELCOME10",
+            "label": "Welcome offer 10%",
+            "amount": "2000.00"
+        }
+    ],
+    "discount_total": "4759.40",
+    "taxable_amount": "22834.60",
+    "tax": {
+        "label": "GST 18%",
+        "rate_pct": "18.00",
+        "amount": "4110.23"
+    },
+    "total": "26944.83",
+    "average_nightly_rate": "8398.00",
+    "warnings": []
+}

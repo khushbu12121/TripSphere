@@ -1,0 +1,40 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.18, pytest-8.3.5, pluggy-1.6.0 -- /usr/local/bin/python3
+cachedir: .pytest_cache
+rootdir: /home/claude/tripsphere/pricing-service
+plugins: anyio-4.15.1, platformdirs-4.13.5
+collecting ... collected 25 items
+
+tests/test_pricing.py::test_simple_two_night_quote_with_gst_5 PASSED     [  4%]
+tests/test_pricing.py::test_gst_18_above_7500_per_night PASSED           [  8%]
+tests/test_pricing.py::test_seasonal_multiplier_highest_wins_and_occupancy_uplift PASSED [ 12%]
+tests/test_pricing.py::test_discounts_stack_in_order_and_round_half_up PASSED [ 16%]
+tests/test_pricing.py::test_promo_cap_and_invalid_promo_warning PASSED   [ 20%]
+tests/test_pricing.py::test_extra_guests_and_plan_extras PASSED          [ 24%]
+tests/test_pricing.py::test_price_override_wins PASSED                   [ 28%]
+tests/test_pricing.py::test_flat_tax PASSED                              [ 32%]
+tests/test_pricing.py::test_invalid_dates_and_night_mismatch_rejected PASSED [ 36%]
+tests/test_pricing.py::test_negative_price_and_unknown_fields_rejected PASSED [ 40%]
+tests/test_pricing.py::test_min_nights_enforced PASSED                   [ 44%]
+tests/test_pricing.py::test_free_cancellation PASSED                     [ 48%]
+tests/test_pricing.py::test_late_cancellation_fee PASSED                 [ 52%]
+tests/test_pricing.py::test_boundary_exactly_at_free_window_is_free PASSED [ 56%]
+tests/test_pricing.py::test_timezone_offsets_respected PASSED            [ 60%]
+tests/test_pricing.py::test_non_refundable_and_after_check_in PASSED     [ 64%]
+tests/test_pricing.py::test_naive_datetimes_rejected PASSED              [ 68%]
+tests/test_search.py::test_rank_prefers_good_value_and_excludes_sold_out PASSED [ 72%]
+tests/test_search.py::test_bayesian_rating_beats_few_reviews PASSED      [ 76%]
+tests/test_search.py::test_relevance_amenities_and_destination PASSED    [ 80%]
+tests/test_search.py::test_rank_empty_and_max_price PASSED               [ 84%]
+tests/test_search.py::test_availability_aggregation PASSED               [ 88%]
+tests/test_search.py::test_availability_guest_capacity PASSED            [ 92%]
+tests/test_search.py::test_destination_analytics PASSED                  [ 96%]
+tests/test_search.py::test_health PASSED                                 [100%]
+
+=============================== warnings summary ===============================
+../../../../usr/local/lib/python3.13/site-packages/starlette/testclient.py:37
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 25 passed, 1 warning in 0.16s =========================
+2000 quotes reconciled exactly. mean=0.077ms p95=0.127ms max=0.715ms

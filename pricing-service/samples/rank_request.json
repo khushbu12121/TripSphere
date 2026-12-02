@@ -1,0 +1,5 @@
+{"query": {"destination": "goa", "amenities": ["pool", "spa"]},
+ "candidates": [
+  {"id": "azure", "name": "Azure Sands Beach Resort", "city": "Goa", "min_price": "8200.00", "guest_rating": "4.7", "review_count": 1284, "amenities": ["pool","spa","wifi"], "available_units": 6},
+  {"id": "casa", "name": "Casa Palmeira", "city": "Goa", "min_price": "4800.00", "guest_rating": "4.5", "review_count": 412, "amenities": ["pool","wifi"], "available_units": 2}
+ ]}

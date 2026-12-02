@@ -1,0 +1,26 @@
+node_modules/
+.next/
+.env
+*.log
+__pycache__/
+.pytest_cache/
+coverage/
+
+# Environment files and secrets
+.env*
+!.env.example
+
+# Dependencies and build outputs
+node_modules/
+.next/
+dist/
+build/
+coverage/
+.pytest_cache/
+__pycache__/
+*.py[cod]
+
+# Logs and local files
+*.log
+.DS_Store
+Thumbs.db

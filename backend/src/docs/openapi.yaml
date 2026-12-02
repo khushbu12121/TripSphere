@@ -1,0 +1,387 @@
+openapi: 3.0.3
+info:
+  title: TripSphere Booking API
+  version: 1.0.0
+  description: |
+    REST API for TripSphere — travel search, hotel inventory and reservations.
+
+    * All responses use the envelope `{ success, data, meta? }` or `{ success: false, error: { code, message, details? }, requestId }`.
+    * Every response carries an `X-Request-Id` header (send your own to correlate logs).
+    * Money values are strings with 2 decimals, currency INR.
+    * Authenticate with `Authorization: Bearer <accessToken>` from `/auth/login`. Refresh tokens rotate (httpOnly cookie `ts_refresh` or `refreshToken` in body).
+    * **Payments use the MockPay sandbox — not a real provider.** Test cards: `4242424242424242` success, `4000000000000002` declined,
+      `4000000000009995` insufficient funds, `4000000000000119` provider timeout (charge succeeds, confirmed via webhook/reconciliation).
+servers:
+  - url: http://localhost:4110/api/v1
+    description: Local
+tags:
+  - { name: Auth }
+  - { name: Catalog, description: Public search, destinations, properties and live availability }
+  - { name: Booking, description: Holds → reservation → payment → confirmation }
+  - { name: Cancellations }
+  - { name: Itineraries }
+  - { name: Notifications }
+  - { name: Manager, description: Property manager portal (own properties only) }
+  - { name: Support, description: Booking support agents (and admins) }
+  - { name: Admin }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    IdempotencyKey: { name: Idempotency-Key, in: header, required: false, schema: { type: string, minLength: 8, maxLength: 100 }, description: Repeat the same key to safely retry; the original result is returned. }
+  responses:
+    Error:
+      description: Error
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+  schemas:
+    Error:
+      type: object
+      properties:
+        success: { type: boolean, example: false }
+        error:
+          type: object
+          properties:
+            code: { type: string, example: ROOM_UNAVAILABLE }
+            message: { type: string }
+            details: {}
+        requestId: { type: string }
+    Money: { type: string, pattern: '^\d+\.\d{2}$', example: '10500.00' }
+    User:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        fullName: { type: string }
+        phone: { type: string, nullable: true }
+        role: { type: string, enum: [traveler, property_manager, support_agent, admin] }
+    AuthResult:
+      type: object
+      properties:
+        user: { $ref: '#/components/schemas/User' }
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        expiresIn: { type: string, example: 15m }
+    SearchItem:
+      type: object
+      properties:
+        id: { type: string }
+        slug: { type: string }
+        name: { type: string }
+        city: { type: string }
+        country: { type: string }
+        propertyType: { type: string }
+        starRating: { type: integer }
+        guestRating: { type: string }
+        reviewCount: { type: integer }
+        amenities: { type: array, items: { type: string } }
+        coverImage: { type: string }
+        minNightlyPrice: { $ref: '#/components/schemas/Money' }
+        availableUnits: { type: integer }
+        score: { type: number, nullable: true, description: Ranking score from the FastAPI ranking engine }
+    Quote:
+      type: object
+      description: Output of the pricing engine (FastAPI). `pricing_source` is `fallback-local` when computed in degraded mode.
+      properties:
+        nightly: { type: array, items: { type: object } }
+        room_subtotal: { $ref: '#/components/schemas/Money' }
+        extra_guest_total: { $ref: '#/components/schemas/Money' }
+        plan_extras_total: { $ref: '#/components/schemas/Money' }
+        subtotal: { $ref: '#/components/schemas/Money' }
+        discounts: { type: array, items: { type: object, properties: { code: { type: string }, label: { type: string }, amount: { $ref: '#/components/schemas/Money' } } } }
+        discount_total: { $ref: '#/components/schemas/Money' }
+        taxable_amount: { $ref: '#/components/schemas/Money' }
+        tax: { type: object, properties: { label: { type: string }, rate_pct: { type: string }, amount: { $ref: '#/components/schemas/Money' } } }
+        total: { $ref: '#/components/schemas/Money' }
+        pricing_source: { type: string, enum: [pricing-service, fallback-local] }
+    HoldRequest:
+      type: object
+      required: [roomTypeId, ratePlanId, checkIn, checkOut, guests]
+      properties:
+        roomTypeId: { type: string, format: uuid }
+        ratePlanId: { type: string, format: uuid }
+        checkIn: { type: string, format: date }
+        checkOut: { type: string, format: date }
+        guests: { type: integer, minimum: 1 }
+        units: { type: integer, minimum: 1, maximum: 5, default: 1 }
+        promoCode: { type: string, example: WELCOME10 }
+    Hold:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [active, converted, released, expired] }
+        checkIn: { type: string, format: date }
+        checkOut: { type: string, format: date }
+        units: { type: integer }
+        quote: { $ref: '#/components/schemas/Quote' }
+        expiresAt: { type: string, format: date-time }
+        secondsRemaining: { type: integer }
+    Guest:
+      type: object
+      required: [firstName, lastName]
+      properties:
+        firstName: { type: string }
+        lastName: { type: string }
+        email: { type: string, description: Required for the first (primary) guest }
+        phone: { type: string }
+    Reservation:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        reference: { type: string, example: TS-7KQ2M9XA }
+        status: { type: string, enum: [pending_payment, confirmed, payment_failed, expired, cancelled, checked_in, completed, no_show] }
+        checkIn: { type: string, format: date }
+        checkOut: { type: string, format: date }
+        nights: { type: integer }
+        totalAmount: { $ref: '#/components/schemas/Money' }
+        priceBreakdown: { $ref: '#/components/schemas/Quote' }
+        property: { type: object }
+        roomType: { type: object }
+        guests: { type: array, items: { $ref: '#/components/schemas/Guest' } }
+        payments: { type: array, items: { type: object } }
+        refunds: { type: array, items: { type: object } }
+        cancellation: { type: object, nullable: true }
+        itinerary: { type: array, items: { type: object } }
+    PaymentRequest:
+      type: object
+      required: [reservationId, card]
+      properties:
+        reservationId: { type: string, format: uuid }
+        card:
+          type: object
+          required: [number, expMonth, expYear, cvc, name]
+          properties:
+            number: { type: string, example: '4242424242424242' }
+            expMonth: { type: integer, example: 12 }
+            expYear: { type: integer, example: 2030 }
+            cvc: { type: string, example: '123' }
+            name: { type: string, example: Ananya Iyer }
+    PaymentResult:
+      type: object
+      properties:
+        paymentId: { type: string }
+        reservationId: { type: string }
+        reference: { type: string }
+        status: { type: string, enum: [succeeded, failed, processing] }
+        reservationStatus: { type: string }
+        failureCode: { type: string, nullable: true }
+        replayed: { type: boolean }
+security: [{ bearer: [] }]
+paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Register a traveler account
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [email, password, fullName], properties: { email: { type: string }, password: { type: string, description: '≥8 chars, letter + number' }, fullName: { type: string }, phone: { type: string } } } } } }
+      responses: { '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/AuthResult' } } } }, '409': { $ref: '#/components/responses/Error' }, '422': { $ref: '#/components/responses/Error' } }
+  /auth/login:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Log in (access token + rotating refresh token)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { email: { type: string, example: traveler@tripsphere.dev }, password: { type: string, example: Password@123 } } } } } }
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AuthResult' } } } }, '401': { $ref: '#/components/responses/Error' } }
+  /auth/refresh:
+    post: { tags: [Auth], security: [], summary: Rotate refresh token (reuse of a revoked token revokes all sessions), responses: { '200': { description: OK }, '401': { $ref: '#/components/responses/Error' } } }
+  /auth/logout:
+    post: { tags: [Auth], security: [], summary: Revoke refresh token, responses: { '200': { description: OK } } }
+  /auth/me:
+    get: { tags: [Auth], summary: Current user, responses: { '200': { description: OK }, '401': { $ref: '#/components/responses/Error' } } }
+  /users/me:
+    patch: { tags: [Auth], summary: Update profile, requestBody: { content: { application/json: { schema: { type: object, properties: { fullName: { type: string }, phone: { type: string } } } } } }, responses: { '200': { description: OK } } }
+  /users/me/password:
+    post: { tags: [Auth], summary: Change password (revokes refresh tokens), responses: { '200': { description: OK }, '400': { $ref: '#/components/responses/Error' } } }
+
+  /destinations:
+    get: { tags: [Catalog], security: [], summary: Destinations with property counts and starting prices, responses: { '200': { description: OK } } }
+  /search:
+    get:
+      tags: [Catalog]
+      security: []
+      summary: Search available properties
+      description: Availability is computed per night from date-based inventory (total − booked − held). Results are cached in Redis for 30s; availability is always re-verified under lock when a hold is placed. `sort=recommended` uses the FastAPI ranking engine.
+      parameters:
+        - { name: destination, in: query, schema: { type: string }, example: Goa }
+        - { name: checkIn, in: query, schema: { type: string, format: date } }
+        - { name: checkOut, in: query, schema: { type: string, format: date } }
+        - { name: guests, in: query, schema: { type: integer, default: 2 } }
+        - { name: rooms, in: query, schema: { type: integer, default: 1 } }
+        - { name: minPrice, in: query, schema: { type: number } }
+        - { name: maxPrice, in: query, schema: { type: number } }
+        - { name: minRating, in: query, schema: { type: number } }
+        - { name: amenities, in: query, schema: { type: string }, description: Comma-separated, all required (e.g. pool,spa) }
+        - { name: propertyTypes, in: query, schema: { type: string }, description: 'Comma-separated: hotel,resort,boutique,villa,apartment,lodge,heritage' }
+        - { name: sort, in: query, schema: { type: string, enum: [recommended, price_asc, price_desc, rating_desc] } }
+        - { name: page, in: query, schema: { type: integer } }
+        - { name: pageSize, in: query, schema: { type: integer, maximum: 50 } }
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/SearchItem' } }, meta: { type: object } } } } } }, '400': { $ref: '#/components/responses/Error' }, '422': { $ref: '#/components/responses/Error' } }
+  /properties/{slug}:
+    get:
+      tags: [Catalog]
+      security: []
+      summary: Property details (images, amenities, location, room types, rate plans)
+      parameters: [{ name: slug, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: OK }, '404': { $ref: '#/components/responses/Error' } }
+  /properties/{id}/availability:
+    get:
+      tags: [Catalog]
+      security: []
+      summary: Live availability and priced options per room type and rate plan
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: checkIn, in: query, required: true, schema: { type: string, format: date } }
+        - { name: checkOut, in: query, required: true, schema: { type: string, format: date } }
+        - { name: guests, in: query, schema: { type: integer } }
+        - { name: rooms, in: query, schema: { type: integer } }
+        - { name: promoCode, in: query, schema: { type: string } }
+      responses: { '200': { description: OK }, '400': { $ref: '#/components/responses/Error' } }
+
+  /holds:
+    post:
+      tags: [Booking]
+      summary: Place a temporary inventory hold (default 10 minutes)
+      description: Locks the affected nights (`SELECT … FOR UPDATE`) and increments `held_units`. Returns **409 ROOM_UNAVAILABLE** if any night lacks capacity. Travelers only. Max 3 active holds per user.
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/HoldRequest' } } } }
+      responses: { '201': { description: Hold created, content: { application/json: { schema: { $ref: '#/components/schemas/Hold' } } } }, '200': { description: Idempotent replay }, '409': { $ref: '#/components/responses/Error' }, '400': { $ref: '#/components/responses/Error' } }
+  /holds/{id}:
+    get: { tags: [Booking], summary: Get my hold (with countdown), parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: OK }, '404': { $ref: '#/components/responses/Error' } } }
+    delete: { tags: [Booking], summary: Release my hold (returns inventory), parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: OK } } }
+  /reservations:
+    get:
+      tags: [Booking]
+      summary: My reservations
+      parameters: [{ name: scope, in: query, schema: { type: string, enum: [upcoming, past, all] } }, { name: status, in: query, schema: { type: string } }]
+      responses: { '200': { description: OK } }
+    post:
+      tags: [Booking]
+      summary: Create a pending reservation from an active hold with guest details
+      description: Idempotent per hold — resubmitting updates guest details of the same pending reservation. **410 HOLD_EXPIRED** when the hold lapsed.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [holdId, guests], properties: { holdId: { type: string, format: uuid }, guests: { type: array, items: { $ref: '#/components/schemas/Guest' } }, specialRequests: { type: string } } } } } }
+      responses: { '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Reservation' } } } }, '410': { $ref: '#/components/responses/Error' } }
+  /reservations/{id}:
+    get: { tags: [Booking], summary: Reservation details (owner, support/admin, or the property's manager), parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Reservation' } } } }, '404': { $ref: '#/components/responses/Error' } } }
+  /reservations/by-reference/{reference}:
+    get: { tags: [Booking], summary: Look up by booking reference (same authorization; 404 when not yours), parameters: [{ name: reference, in: path, required: true, schema: { type: string, example: TS-7KQ2M9XA } }], responses: { '200': { description: OK }, '404': { $ref: '#/components/responses/Error' } } }
+  /payments:
+    post:
+      tags: [Booking]
+      summary: Pay for a reservation (MockPay sandbox)
+      description: |
+        **Idempotency-Key header required.** Same key → original result, never a second charge. The reservation is confirmed only after a successful charge,
+        converting held units to booked units in one transaction. A failed charge leaves the reservation unconfirmed (`payment_failed`) and the hold active until it expires, so the traveler can retry.
+        A provider timeout returns **202 processing**; the result is applied via webhook or reconciliation.
+      parameters: [{ name: Idempotency-Key, in: header, required: true, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PaymentRequest' } } } }
+      responses:
+        '200': { description: Payment succeeded, content: { application/json: { schema: { $ref: '#/components/schemas/PaymentResult' } } } }
+        '202': { description: Processing (provider timeout) }
+        '402': { $ref: '#/components/responses/Error' }
+        '410': { $ref: '#/components/responses/Error' }
+  /payments/{id}/status:
+    get: { tags: [Booking], summary: Poll payment status (triggers reconciliation if stuck), parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: OK } } }
+  /payments/webhook:
+    post:
+      tags: [Booking]
+      security: []
+      summary: MockPay webhook receiver
+      description: Verifies `MockPay-Signature` (HMAC-SHA256 of `t.body`, 5-min tolerance) and de-duplicates by event id. Events `charge.succeeded`, `charge.failed`, `refund.succeeded`, `refund.failed`.
+      parameters: [{ name: MockPay-Signature, in: header, required: true, schema: { type: string, example: 't=1767225600,v1=abc…' } }]
+      responses: { '200': { description: Processed or duplicate }, '400': { $ref: '#/components/responses/Error' } }
+  /reservations/{id}/cancellation-quote:
+    get: { tags: [Cancellations], summary: Preview cancellation fee & refund (FastAPI pricing engine), parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: OK } } }
+  /reservations/{id}/cancel:
+    post:
+      tags: [Cancellations]
+      summary: Cancel a booking
+      description: Free-cancellation-eligible bookings cancel immediately (inventory released, refund issued). Fee-bearing cancellations by travelers become a request reviewed by support. Repeating the call is safe.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { reason: { type: string } } } } } }
+      responses: { '200': { description: 'status: cancelled | requested' }, '409': { $ref: '#/components/responses/Error' } }
+  /itineraries:
+    get: { tags: [Itineraries], summary: My itineraries, responses: { '200': { description: OK } } }
+    post: { tags: [Itineraries], summary: Create itinerary, responses: { '201': { description: Created } } }
+  /itineraries/{id}:
+    get: { tags: [Itineraries], summary: Itinerary with items, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: OK } } }
+    delete: { tags: [Itineraries], summary: Delete itinerary, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: OK } } }
+  /itineraries/{id}/items:
+    post: { tags: [Itineraries], summary: Add activity/transport/dining/note, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '201': { description: Created } } }
+  /notifications:
+    get: { tags: [Notifications], summary: My notifications (meta.unread), responses: { '200': { description: OK } } }
+  /notifications/read-all:
+    post: { tags: [Notifications], summary: Mark all read, responses: { '200': { description: OK } } }
+
+  /manager/dashboard:
+    get: { tags: [Manager], summary: Booking statistics and revenue summary, responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Error' } } }
+  /manager/properties:
+    get: { tags: [Manager], summary: My properties, responses: { '200': { description: OK } } }
+    post: { tags: [Manager], summary: Create property (geocoded via mock gazetteer if no coordinates), responses: { '201': { description: Created } } }
+  /manager/properties/{id}:
+    get: { tags: [Manager], summary: Property with rooms, rate plans, seasonal rates, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: OK }, '404': { description: Not found or not yours } } }
+    patch: { tags: [Manager], summary: Update property, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: OK } } }
+  /manager/properties/{id}/room-types:
+    post: { tags: [Manager], summary: Add room type (creates a Flexible rate plan), parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '201': { description: Created } } }
+  /manager/room-types/{id}:
+    patch: { tags: [Manager], summary: Update room type (capacity changes cannot go below committed units — 409 CAPACITY_CONFLICT), parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: OK }, '409': { $ref: '#/components/responses/Error' } } }
+  /manager/room-types/{id}/rate-plans:
+    post: { tags: [Manager], summary: Add rate plan, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '201': { description: Created } } }
+  /manager/rate-plans/{id}:
+    patch: { tags: [Manager], summary: Update rate plan, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: OK } } }
+  /manager/room-types/{id}/seasonal-rates:
+    post: { tags: [Manager], summary: Add seasonal rate (multiplier for a date range), parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '201': { description: Created } } }
+  /manager/room-types/{id}/inventory:
+    get: { tags: [Manager], summary: Inventory calendar, parameters: [{ $ref: '#/components/parameters/Id' }, { name: from, in: query, schema: { type: string, format: date } }, { name: days, in: query, schema: { type: integer } }], responses: { '200': { description: OK } } }
+    put:
+      tags: [Manager]
+      summary: Bulk update inventory for a date range (total units, stop-sell, price override)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody: { content: { application/json: { schema: { type: object, required: [from, to], properties: { from: { type: string, format: date }, to: { type: string, format: date }, totalUnits: { type: integer }, stopSell: { type: boolean }, priceOverride: { type: string, nullable: true } } } } } }
+      responses: { '200': { description: OK }, '409': { $ref: '#/components/responses/Error' } }
+  /manager/properties/{id}/sync-inventory:
+    post: { tags: [Manager], summary: Pull stop-sell updates from the MOCK channel manager (timeout + retry; 503 on outage, local data unchanged), parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: OK }, '503': { $ref: '#/components/responses/Error' } } }
+  /manager/reservations:
+    get: { tags: [Manager], summary: Reservations for my properties, responses: { '200': { description: OK } } }
+  /manager/reservations/{id}/status:
+    patch: { tags: [Manager], summary: 'Update stay status: confirmed→checked_in|no_show, checked_in→completed', parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: OK }, '409': { $ref: '#/components/responses/Error' } } }
+
+  /support/reservations:
+    get: { tags: [Support], summary: Search all reservations (reference / email / name), parameters: [{ name: q, in: query, schema: { type: string } }, { name: status, in: query, schema: { type: string } }], responses: { '200': { description: OK } } }
+  /support/reservations/{id}:
+    get: { tags: [Support], summary: Reservation with payments, refunds and audit history, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: OK } } }
+  /support/reservations/{id}/cancel:
+    post: { tags: [Support], summary: Cancel on behalf of traveler (optionally waive fee), parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: OK } } }
+  /support/cancellations:
+    get: { tags: [Support], summary: Cancellation requests queue, responses: { '200': { description: OK } } }
+  /support/cancellations/{id}/approve:
+    post: { tags: [Support], summary: Approve request (optionally waive fee), parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: OK } } }
+  /support/cancellations/{id}/reject:
+    post: { tags: [Support], summary: Reject request with note, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: OK } } }
+  /support/refunds:
+    get: { tags: [Support], summary: Refunds by status, responses: { '200': { description: OK } } }
+  /support/refunds/{id}:
+    patch: { tags: [Support], summary: 'Update refund status (pending→processing→completed|failed; failed→processing)', parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: OK }, '409': { $ref: '#/components/responses/Error' } } }
+  /support/refunds/{id}/retry:
+    post: { tags: [Support], summary: Retry a failed refund with the provider, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: OK } } }
+  /support/payments/{id}/reconcile:
+    post: { tags: [Support], summary: Reconcile a stuck payment with the provider, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: OK } } }
+
+  /admin/overview:
+    get: { tags: [Admin], summary: Platform activity overview, responses: { '200': { description: OK } } }
+  /admin/analytics/destinations:
+    get: { tags: [Admin], summary: Destination analytics (FastAPI), responses: { '200': { description: OK }, '503': { $ref: '#/components/responses/Error' } } }
+  /admin/users:
+    get: { tags: [Admin], summary: List users, responses: { '200': { description: OK } } }
+    post: { tags: [Admin], summary: Create user with role, responses: { '201': { description: Created } } }
+  /admin/users/{id}:
+    patch: { tags: [Admin], summary: Change role / activate / deactivate (revokes sessions), parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: OK } } }
+  /admin/properties:
+    get: { tags: [Admin], summary: All properties with revenue, responses: { '200': { description: OK } } }
+  /admin/properties/{id}:
+    patch: { tags: [Admin], summary: Change status or reassign manager, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { description: OK } } }
+  /admin/reservations:
+    get: { tags: [Admin], summary: All reservations, responses: { '200': { description: OK } } }
+  /admin/payments:
+    get: { tags: [Admin], summary: Payment transactions, responses: { '200': { description: OK } } }
+  /admin/audit-logs:
+    get: { tags: [Admin], summary: Audit log, responses: { '200': { description: OK } } }

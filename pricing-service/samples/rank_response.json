@@ -1,0 +1,29 @@
+{
+    "ranked": [
+        {
+            "id": "casa",
+            "score": 0.8938,
+            "components": {
+                "price": 1.0,
+                "rating": 0.8907,
+                "relevance": 0.75
+            }
+        },
+        {
+            "id": "azure",
+            "score": 0.6245,
+            "components": {
+                "price": 0.0,
+                "rating": 0.9363,
+                "relevance": 1.0
+            }
+        }
+    ],
+    "assumptions": [
+        "Cheaper properties score higher on price (min-max normalised across the result set).",
+        "Ratings use a Bayesian average (prior 3.5, weight 20 reviews) to avoid over-trusting few reviews.",
+        "Relevance = 50% destination match + 50% share of requested amenities.",
+        "Default weights: price 0.35, rating 0.40, relevance 0.25.",
+        "Sold-out properties (0 available units) are excluded from ranking."
+    ]
+}

@@ -1,0 +1,210 @@
+newman
+
+TripSphere API
+
+❏ 1. Auth
+↳ Login as traveler
+  POST http://localhost:4110/api/v1/auth/login [200 OK, 1.57kB, 165ms]
+  ✓  status 200
+
+↳ Login as manager
+  POST http://localhost:4110/api/v1/auth/login [200 OK, 1.59kB, 99ms]
+  ✓  status 200
+
+↳ Login as support
+  POST http://localhost:4110/api/v1/auth/login [200 OK, 1.58kB, 101ms]
+  ✓  status 200
+
+↳ Login as admin
+  POST http://localhost:4110/api/v1/auth/login [200 OK, 1.56kB, 103ms]
+  ✓  status 200
+
+↳ Me
+  GET http://localhost:4110/api/v1/auth/me [200 OK, 990B, 7ms]
+  ✓  status 200
+  ✓  role
+
+↳ Unauthenticated request is rejected
+  GET http://localhost:4110/api/v1/reservations [401 Unauthorized, 925B, 3ms]
+  ✓  status 401
+
+❏ 2. Search & availability
+↳ Destinations
+  GET http://localhost:4110/api/v1/destinations [200 OK, 2.4kB, 8ms]
+  ✓  status 200
+
+↳ Search Jaipur
+  GET http://localhost:4110/api/v1/search?destination=jaipur&checkIn=2027-08-19&checkOut=2027-08-21&guests=2&sort=recommended [200 OK, 2.21kB, 116ms]
+  ✓  status 200
+  ✓  has results
+
+↳ Search with filters
+  GET http://localhost:4110/api/v1/search?checkIn=2027-08-19&checkOut=2027-08-21&amenities=pool,spa&minRating=4.5&sort=price_asc [200 OK, 4.74kB, 49ms]
+  ✓  status 200
+
+↳ Property details
+  GET http://localhost:4110/api/v1/properties/the-pink-city-palace-hotel-jaipur [200 OK, 5.95kB, 14ms]
+  ✓  status 200
+
+↳ Live availability
+  GET http://localhost:4110/api/v1/properties/the-pink-city-palace-hotel-jaipur/availability?checkIn=2027-08-19&checkOut=2027-08-21&guests=2 [200 OK, 4.72kB, 98ms]
+  ✓  status 200
+
+❏ 3. Booking (happy path)
+↳ Create hold
+  POST http://localhost:4110/api/v1/holds [201 Created, 2.13kB, 27ms]
+  ✓  created
+
+↳ Overlapping hold by another traveler → 409
+  POST http://localhost:4110/api/v1/auth/register [201 Created, 1.57kB, 140ms]
+  POST http://localhost:4110/api/v1/holds [409 Conflict, 1.02kB, 15ms]
+  ✓  status 409
+  ✓  ROOM_UNAVAILABLE
+
+↳ Add guest details (pending reservation)
+  POST http://localhost:4110/api/v1/reservations [201 Created, 2.94kB, 19ms]
+  ✓  ok
+
+↳ Pay — declined card (402, not confirmed)
+  POST http://localhost:4110/api/v1/payments [402 Payment Required, 1.22kB, 274ms]
+  ✓  status 402
+  ✓  not confirmed
+
+↳ Pay — success
+  POST http://localhost:4110/api/v1/payments [200 OK, 1.05kB, 276ms]
+  ✓  status 200
+  ✓  confirmed
+
+↳ Pay again with same key → replayed, no second charge
+  POST http://localhost:4110/api/v1/payments [200 OK, 1.05kB, 9ms]
+  ✓  status 200
+  ✓  replayed
+
+↳ Reservation details
+  GET http://localhost:4110/api/v1/reservations/3556b635-fa0f-4835-b05d-39e55128afd8 [200 OK, 4.05kB, 7ms]
+  ✓  status 200
+  ✓  itinerary
+
+↳ Lookup by reference
+  GET http://localhost:4110/api/v1/reservations/by-reference/TS-TS643Q9Z [200 OK, 4.05kB, 10ms]
+  ✓  status 200
+
+↳ Another traveler cannot see it (404)
+  GET http://localhost:4110/api/v1/reservations/3556b635-fa0f-4835-b05d-39e55128afd8 [404 Not Found, 917B, 7ms]
+  ✓  status 404
+
+↳ My itineraries
+  GET http://localhost:4110/api/v1/itineraries [200 OK, 7.88kB, 6ms]
+  ✓  status 200
+
+↳ Notifications
+  GET http://localhost:4110/api/v1/notifications [200 OK, 2kB, 5ms]
+  ✓  status 200
+
+❏ 4. Cancellation & refund
+↳ Cancellation quote
+  GET http://localhost:4110/api/v1/reservations/3556b635-fa0f-4835-b05d-39e55128afd8/cancellation-quote [200 OK, 1.04kB, 9ms]
+  ✓  status 200
+  ✓  free
+
+↳ Cancel booking
+  POST http://localhost:4110/api/v1/reservations/3556b635-fa0f-4835-b05d-39e55128afd8/cancel [200 OK, 1.08kB, 277ms]
+  ✓  status 200
+  ✓  cancelled
+
+↳ Cancel again is idempotent
+  POST http://localhost:4110/api/v1/reservations/3556b635-fa0f-4835-b05d-39e55128afd8/cancel [200 OK, 840B, 7ms]
+  ✓  status 200
+  ✓  replayed
+
+❏ 5. Property manager
+↳ Dashboard
+  GET http://localhost:4110/api/v1/manager/dashboard [200 OK, 3.7kB, 14ms]
+  ✓  status 200
+
+↳ My properties
+  GET http://localhost:4110/api/v1/manager/properties [200 OK, 6.29kB, 6ms]
+  ✓  status 200
+
+↳ Inventory calendar
+  GET http://localhost:4110/api/v1/manager/room-types/55e57190-be97-40c2-a36f-74a734a98ac5/inventory?days=14 [200 OK, 3.15kB, 11ms]
+  ✓  status 200
+
+↳ Close dates to sale
+  PUT http://localhost:4110/api/v1/manager/room-types/55e57190-be97-40c2-a36f-74a734a98ac5/inventory [200 OK, 821B, 10ms]
+  ✓  status 200
+
+↳ Re-open dates
+  PUT http://localhost:4110/api/v1/manager/room-types/55e57190-be97-40c2-a36f-74a734a98ac5/inventory [200 OK, 821B, 8ms]
+  ✓  status 200
+
+↳ Reservations
+  GET http://localhost:4110/api/v1/manager/reservations?pageSize=5 [200 OK, 2.6kB, 8ms]
+  ✓  status 200
+
+↳ Traveler cannot open manager portal (403)
+  GET http://localhost:4110/api/v1/manager/dashboard [403 Forbidden, 945B, 4ms]
+  ✓  status 403
+
+❏ 6. Booking support
+↳ Find booking by reference
+  GET http://localhost:4110/api/v1/support/reservations?q=TS-TS643Q9Z [200 OK, 1.32kB, 6ms]
+  ✓  status 200
+  ✓  found
+
+↳ Booking with history
+  GET http://localhost:4110/api/v1/support/reservations/3556b635-fa0f-4835-b05d-39e55128afd8 [200 OK, 5.44kB, 8ms]
+  ✓  status 200
+
+↳ Cancellation requests
+  GET http://localhost:4110/api/v1/support/cancellations?status=requested [200 OK, 1.44kB, 7ms]
+  ✓  status 200
+
+↳ Refunds in processing
+  GET http://localhost:4110/api/v1/support/refunds?status=processing [200 OK, 1.97kB, 7ms]
+  ✓  status 200
+
+↳ Mark refund completed
+  PATCH http://localhost:4110/api/v1/support/refunds/92274967-9a2b-4cdc-8bfa-6286af60431b [200 OK, 1.28kB, 9ms]
+  ✓  status 200
+
+❏ 7. Admin
+↳ Overview
+  GET http://localhost:4110/api/v1/admin/overview [200 OK, 4.78kB, 9ms]
+  ✓  status 200
+
+↳ Destination analytics (FastAPI)
+  GET http://localhost:4110/api/v1/admin/analytics/destinations [200 OK, 2.63kB, 15ms]
+  ✓  status 200
+
+↳ Users
+  GET http://localhost:4110/api/v1/admin/users?pageSize=10 [200 OK, 3.18kB, 6ms]
+  ✓  status 200
+
+↳ Payments
+  GET http://localhost:4110/api/v1/admin/payments [200 OK, 59.75kB, 8ms]
+  ✓  status 200
+
+↳ Support cannot open admin (403)
+  GET http://localhost:4110/api/v1/admin/overview [403 Forbidden, 945B, 4ms]
+  ✓  status 403
+
+┌─────────────────────────┬───────────────────┬──────────────────┐
+│                         │          executed │           failed │
+├─────────────────────────┼───────────────────┼──────────────────┤
+│              iterations │                 1 │                0 │
+├─────────────────────────┼───────────────────┼──────────────────┤
+│                requests │                43 │                0 │
+├─────────────────────────┼───────────────────┼──────────────────┤
+│            test-scripts │                42 │                0 │
+├─────────────────────────┼───────────────────┼──────────────────┤
+│      prerequest-scripts │                43 │                0 │
+├─────────────────────────┼───────────────────┼──────────────────┤
+│              assertions │                53 │                0 │
+├─────────────────────────┴───────────────────┴──────────────────┤
+│ total run duration: 2.8s                                       │
+├────────────────────────────────────────────────────────────────┤
+│ total data received: 127.59kB (approx)                         │
+├────────────────────────────────────────────────────────────────┤
+│ average response time: 46ms [min: 3ms, max: 277ms, s.d.: 75ms] │
+└────────────────────────────────────────────────────────────────┘
