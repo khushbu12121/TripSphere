@@ -1,5 +1,5 @@
 FROM node:22-alpine AS build
-RUN npm install -g npm@11
+RUN apk upgrade --no-cache && npm install -g npm@12.2.3
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -10,6 +10,7 @@ ENV BACKEND_URL=$BACKEND_URL NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 
 FROM node:22-alpine
+RUN apk upgrade --no-cache && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 WORKDIR /app
 ENV NODE_ENV=production PORT=3110 HOSTNAME=0.0.0.0 NEXT_TELEMETRY_DISABLED=1
 COPY --from=build /app/.next/standalone ./
@@ -19,4 +20,6 @@ USER node
 EXPOSE 3110
 HEALTHCHECK --interval=15s --timeout=3s --retries=5 CMD wget -qO- http://127.0.0.1:3110/ >/dev/null || exit 1
 CMD ["node", "server.js"]
+
+
 
