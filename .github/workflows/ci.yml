@@ -65,7 +65,7 @@ jobs:
         run: docker compose --env-file .env.example build
 
       - name: Scan API image
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.28.0
         with:
           image-ref: tripsphere-api
           severity: CRITICAL,HIGH
@@ -73,7 +73,7 @@ jobs:
           exit-code: "1"
 
       - name: Scan Worker image
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.28.0
         with:
           image-ref: tripsphere-worker
           severity: CRITICAL,HIGH
@@ -81,7 +81,7 @@ jobs:
           exit-code: "1"
 
       - name: Scan Web image
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.28.0
         with:
           image-ref: tripsphere-web
           severity: CRITICAL,HIGH
@@ -89,7 +89,7 @@ jobs:
           exit-code: "1"
 
       - name: Scan Pricing image
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.28.0
         with:
           image-ref: tripsphere-pricing
           severity: CRITICAL,HIGH
