@@ -1,194 +1,363 @@
 # TripSphere — Travel Search, Hotel Inventory & Reservation Platform
 
-TripSphere is a hotel booking platform. Travelers search destinations, compare rooms and rate plans, hold a room for ten minutes while they check out, pay in a sandbox, cancel and track refunds, and keep itineraries. Property managers run their listings, rooms, rates and availability. Booking support handles cancellations, refunds and payment problems. Administrators manage users, properties and platform analytics.
+TripSphere is a full-stack hotel booking and reservation management platform designed to simplify the complete travel booking lifecycle. Travelers can search destinations, explore properties, compare rooms and rate plans, temporarily hold rooms during checkout, make sandbox payments, manage cancellations and refunds, and view their itineraries.
 
-> Built for **Project 11 — TripSphere** (Technical Skills Evaluation Cohort). All data is synthetic. **Payments, e-mail, the channel manager and geocoding are mocks** — see [Mocked integrations](#mocked-integrations).
+The platform also provides dedicated portals for property managers, booking support agents, and administrators to manage hotel listings, room inventory, reservations, customer support operations, and platform analytics.
 
-| | |
+> **Project 11 — TripSphere**  
+> Technical Skills Evaluation Cohort  
+> All application data is synthetic. Payment, email, channel-manager, and geocoding integrations are mocked for assessment and demonstration purposes.
+
+## Technology Stack
+
+| Layer | Technologies |
 |---|---|
-| Frontend | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, TanStack Query, Recharts |
-| Booking API | Node.js 22, Express 5, `pg`, Zod, JWT + rotating refresh tokens, Pino, Swagger UI |
-| Pricing & search | Python 3.12+, FastAPI, Pydantic v2, `Decimal` arithmetic |
-| Data | PostgreSQL 16 (system of record), Redis 7 (cache) |
-| Tests | Jest + Supertest (63), Pytest (25 + benchmark), Vitest + React Testing Library (11), Postman/newman (53 assertions) |
-| Infra | Docker, Docker Compose, GitHub Actions workflow (prepared, not run) |
+| Frontend | Next.js 16, React 19, TypeScript, Tailwind CSS 4 |
+| Data Fetching & UI | TanStack Query, Recharts |
+| Backend API | Node.js 22, Express 5, PostgreSQL (`pg`), Zod |
+| Authentication | JWT, rotating refresh tokens, role-based access control |
+| Pricing & Search | Python 3.12, FastAPI, Pydantic v2, Decimal arithmetic |
+| Database | PostgreSQL 16 |
+| Caching | Redis 7 |
+| Testing | Jest, Supertest, Pytest, Vitest, React Testing Library, Postman/Newman |
+| Infrastructure | Docker, Docker Compose |
+| CI/CD & Security | GitHub Actions, Trivy container image scanning |
 
-**Docs:** [Architecture, ER & flow diagrams, consistency strategy](docs/ARCHITECTURE.md) · [Incident RCAs](docs/INCIDENTS.md) · [Deployment](docs/DEPLOYMENT.md) · [Git workflow](docs/GIT_WORKFLOW.md) · [Assessment coverage](docs/ASSESSMENT_COVERAGE.md) · [Pricing service](pricing-service/README.md) · [Test results](docs/test-results/) · [Screenshots](docs/screenshots/)
+## Key Features
 
----
+### Traveler Portal
+- Search hotels by destination, dates, guests, and availability.
+- Explore property details, room types, amenities, and rate plans.
+- View pricing, taxes, discounts, and promotional offers.
+- Hold rooms for 10 minutes during checkout.
+- Complete bookings through simulated sandbox payments.
+- View reservations, booking status, and travel itineraries.
+- Request cancellations and track refund status.
 
-## Quick start (Docker)
+### Property Manager Portal
+- Manage assigned hotel properties and listings.
+- Manage room types, rate plans, and availability.
+- Monitor reservations and property-level activity.
+- Access property-specific management information.
 
-Requires Docker with Compose v2.
+### Booking Support Portal
+- Review booking and payment issues.
+- Handle cancellation requests.
+- Review and process refund workflows.
+- Track reservation-related support activities.
+
+### Administrator Portal
+- Manage users, properties, and platform operations.
+- Access platform-level analytics.
+- Monitor reservation and operational information.
+
+## Architecture
+
+TripSphere follows a modular full-stack architecture:
+
+- **Next.js frontend:** Provides the traveler experience and role-specific management portals.
+- **Express API:** Handles authentication, authorization, reservations, inventory, payments, and business rules.
+- **FastAPI pricing service:** Provides stateless pricing calculations, search ranking, and analytics.
+- **PostgreSQL:** Acts as the primary system of record.
+- **Redis:** Supports search caching.
+- **Background worker:** Handles hold expiration, payment reconciliation, and email outbox processing.
+
+The Express API owns transactional business operations, while the FastAPI service handles pricing and search computations.
+
+Detailed architecture, database ER diagrams, and booking flow diagrams are available in `docs/ARCHITECTURE.md`.
+
+## Booking Consistency and Security
+
+A major focus of TripSphere is preventing double bookings and maintaining reservation consistency.
+
+| Requirement | Implementation |
+|---|---|
+| Prevent double booking | PostgreSQL row-level locking using `FOR UPDATE` |
+| Inventory protection | Database constraint: `booked + held <= total` |
+| Temporary room holds | 10-minute hold expiration |
+| Expired hold handling | Background worker and API sweeper |
+| Payment confirmation | Reservation confirmation only after successful payment |
+| Payment failure | Failed payment does not confirm a reservation |
+| Idempotency | Idempotency keys for holds and payments |
+| Duplicate webhooks | Event deduplication |
+| Refund processing | Refund state machine and transaction tracking |
+| Access control | Role-based and resource-level authorization |
+| Auditability | Reservation and operational audit records |
+
+The backend tests also cover concurrent booking attempts, payment reconciliation, cancellation workflows, and database consistency checks.
+
+## Demo Accounts
+
+All demo accounts use the following password:
+
+`Password@123`
+
+| Role | Email | Portal |
+|---|---|---|
+| Traveler | traveler@tripsphere.dev | My Trips |
+| Traveler | traveler2@tripsphere.dev | My Trips |
+| Property Manager | manager@tripsphere.dev | `/manager` |
+| Property Manager | manager2@tripsphere.dev | `/manager` |
+| Booking Support | support@tripsphere.dev | `/support` |
+| Administrator | admin@tripsphere.dev | `/admin` |
+
+The sign-in page also provides one-click demo account access.
+
+### Sandbox Payment Cards
+
+Use any future expiry date and any CVC.
+
+| Card Number | Expected Result |
+|---|---|
+| `4242 4242 4242 4242` | Payment succeeds and booking is confirmed |
+| `4000 0000 0000 0002` | Payment declined; retry is allowed |
+| `4000 0000 0000 9995` | Insufficient funds |
+| `4000 0000 0000 0119` | Simulated timeout followed by reconciliation |
+
+### Promotional Codes
+
+- `WELCOME10` — 10% discount, capped at ₹2,000.
+- `FESTIVE500` — ₹500 discount on bookings of ₹5,000 or more.
+
+## Running the Project with Docker
+
+### Prerequisites
+- Docker Desktop
+- Docker Compose v2
+
+### Setup
 
 ```bash
-cp .env.example .env          # then put real random values in the secrets
-docker compose up --build -d  # postgres → redis → pricing → seed → api → worker → web
-docker compose ps             # wait until api and web are "healthy"
+# Clone the repository
+git clone https://github.com/khushbu12121/TripSphere.git
+cd TripSphere
+
+# Create environment configuration
+cp .env.example .env
+
+# Update the environment variables and secrets
+# Build and start all services
+docker compose up --build -d
+
+# Check service status
+docker compose ps
 ```
+
+Wait until the API and frontend services report healthy status.
+
+### Application URLs
 
 | Service | URL |
 |---|---|
-| Web app | http://localhost:3110 |
-| API | http://localhost:4110/api/v1 |
-| Swagger UI | http://localhost:4110/api/docs (JSON: `/api/docs.json`) |
-| Health / readiness / metrics | http://localhost:4110/health · `/health/ready` · `/metrics` |
-| Pricing service (FastAPI docs) | http://localhost:8110/docs |
-| PostgreSQL / Redis (localhost only) | `localhost:5442` / `localhost:6389` |
+| Web Application | http://localhost:3110 |
+| Backend API | http://localhost:4110/api/v1 |
+| Swagger API Documentation | http://localhost:4110/api/docs |
+| OpenAPI JSON | http://localhost:4110/api/docs.json |
+| API Health | http://localhost:4110/health |
+| API Readiness | http://localhost:4110/health/ready |
+| API Metrics | http://localhost:4110/metrics |
+| Pricing Service | http://localhost:8110 |
+| Pricing API Documentation | http://localhost:8110/docs |
 
-Ports are offset (3110 / 4110 / 8110 / 5442 / 6389) to avoid clashes with other local projects. All are bound to `127.0.0.1`.
+PostgreSQL and Redis are exposed locally on ports `5442` and `6389`, respectively.
 
-Useful commands:
+The ports are offset to avoid conflicts with other development projects.
 
-```bash
-docker compose logs -f api worker              # structured JSON logs with requestId
-docker compose run --rm seed node src/db/seed.js  # RESET database to fresh demo data
-docker compose down                            # stop (data kept in the pgdata volume)
-docker compose down -v                         # stop and delete data
-```
-
-The `seed` service migrates and seeds **only an empty database**, so restarting keeps your bookings.
-
-## Demo accounts
-
-Password for every account: **`Password@123`**
-
-| Role | Email | Lands on |
-|---|---|---|
-| Traveler | traveler@tripsphere.dev | My trips |
-| Traveler (second) | traveler2@tripsphere.dev | My trips |
-| Property manager (6 properties) | manager@tripsphere.dev | /manager |
-| Property manager (4 properties) | manager2@tripsphere.dev | /manager |
-| Booking support agent | support@tripsphere.dev | /support |
-| Administrator | admin@tripsphere.dev | /admin |
-
-The sign-in page has one-click buttons for these accounts.
-
-**Sandbox test cards** (any future expiry, any CVC):
-
-| Card | Result |
-|---|---|
-| 4242 4242 4242 4242 | Payment succeeds → booking confirmed |
-| 4000 0000 0000 0002 | Declined → not confirmed, hold kept, retry allowed |
-| 4000 0000 0000 9995 | Insufficient funds |
-| 4000 0000 0000 0119 | Provider timeout: charge succeeds, confirmed seconds later via webhook/reconciliation |
-
-Promo codes: `WELCOME10` (10%, capped at ₹2,000), `FESTIVE500` (₹500 off ₹5,000+).
-
-Try the double-booking guard: *The Pink City Palace Hotel → Presidential Suite* has a single unit and no seeded bookings. Reserve it in one browser, then try the same dates as `traveler2` in another — the second gets "no longer available".
-
-## Running without Docker
-
-Prerequisites: Node 22, Python 3.12+, PostgreSQL 16, Redis 7 (Redis is optional).
+### Useful Docker Commands
 
 ```bash
-# 1. Database (example)
-createuser -P tripsphere && createdb -O tripsphere tripsphere && createdb -O tripsphere tripsphere_test
+# View running services
+docker compose ps
 
-# 2. Pricing service
-cd pricing-service && python -m venv .venv && . .venv/bin/activate
-pip install -r requirements-dev.txt && uvicorn app.main:app --port 8110
+# Follow API and worker logs
+docker compose logs -f api worker
 
-# 3. API + worker
-cd backend && cp .env.example .env   # edit DATABASE_URL and secrets
-npm install && npm run db:reset      # migrate + seed
-npm run dev                          # API on :4110
-npm run worker                       # second terminal
+# View logs for all services
+docker compose logs -f
 
-# 4. Web
-cd frontend && npm install && npm run dev -- -p 3110   # proxies /api/* to BACKEND_URL (default http://localhost:4110)
+# Stop services without deleting database data
+docker compose down
+
+# Stop services and delete database volumes
+docker compose down -v
 ```
 
-## Testing
+The seed service initializes an empty database with synthetic demo data. Restarting the stack does not intentionally reset existing bookings.
 
-| Suite | Command | Result (this build) |
+## Testing and Quality Assurance
+
+TripSphere includes automated tests across the backend, pricing service, and frontend.
+
+| Test Suite | Coverage | Result |
 |---|---|---|
-| Backend API, consistency, payments, security, incidents | `cd backend && npm test` | **63 / 63 passed** |
-| Pricing engine & search (Pytest) | `cd pricing-service && pytest -q` | **25 / 25 passed** |
-| Pricing correctness + perf benchmark | `cd pricing-service && python bench.py` | 2,000 random quotes reconcile exactly; p95 ≈ 0.13 ms |
-| Frontend (Vitest + RTL) | `cd frontend && npm test` | **11 / 11 passed** |
-| Postman end-to-end against a running stack | `npx newman run postman/TripSphere.postman_collection.json` | **43 requests, 53 / 53 assertions passed** |
-| Type check / lint / production build | `cd frontend && npx tsc --noEmit && npm run lint && npm run build` | clean (lint: 0 errors, 5 `no-explicit-any` warnings) |
+| Backend API — Jest + Supertest | Authentication, bookings, payments, security, consistency, incidents | **63 / 63 passed** |
+| Pricing Service — Pytest | Pricing engine and search functionality | **25 / 25 passed** |
+| Frontend — Vitest + RTL | Frontend component and interaction tests | **11 / 11 passed** |
+| Pricing Benchmark | 2,000 randomized pricing calculations | Exact reconciliation; p95 approximately 0.13 ms |
+| Postman/Newman | API workflow and integration assertions | **53 / 53 assertions passed** |
+| TypeScript | Frontend type checking | Passed |
+| Frontend Lint | ESLint | 0 errors, 5 `no-explicit-any` warnings |
+| Production Build | Next.js build | Passed |
 
-Captured outputs are in [`docs/test-results/`](docs/test-results/). Backend tests use a separate `tripsphere_test` database (`TEST_DATABASE_URL`), which they wipe and re-seed. The Express↔FastAPI parity tests run when the pricing service is up on `:8110` and are skipped otherwise.
+Backend tests cover:
+- Authentication and refresh-token rotation.
+- Role-based and resource-level authorization.
+- Property and room management.
+- Search filters and guest capacity.
+- Complete reservation workflows.
+- Concurrent booking protection, including a 12-way race test.
+- Expired room holds and inventory release.
+- Payment failures and duplicate payment requests.
+- Duplicate webhook handling and payment reconciliation.
+- Cancellation and refund state transitions.
+- Pricing-service and channel-manager failure scenarios.
+- Database consistency and invariant checks.
 
-What the backend tests prove: authentication & refresh-token rotation/reuse detection; RBAC and resource-level authorization (incl. 404-not-403 probing protection); property/room APIs and manager isolation; search filters and capacity; the full booking journey; **overlapping booking prevention including a 12-way concurrent race**; expired holds releasing inventory; payment failure never confirming; duplicate payment requests and **duplicate webhook callbacks** processed once; provider timeout reconciliation; payment-mismatch auto-refund; free/late/non-refundable cancellations, support approval/rejection and refund state machine; pricing-service outage fallback; channel-manager outage; and a whole-database invariant audit.
+Playwright browser E2E automation is not included. UI workflows were manually exercised during development using scripted headless Chrome.
 
-Not automated: Playwright browser E2E (not set up). The UI flows were exercised with scripted headless Chrome during development (search → reserve → declined card → successful payment → confirmation, and every portal page loads without console errors) — screenshots in `docs/screenshots/`.
+Test outputs and supporting evidence are available in `docs/test-results/`.
 
-## Environment variables
+## Docker, CI/CD and Security
 
-Root `.env` (Docker Compose) — see `.env.example`:
+The project includes Dockerfiles for the frontend, backend, and pricing service, along with a Docker Compose configuration for the application stack.
+
+A GitHub Actions workflow is configured at:
+
+`.github/workflows/ci.yml`
+
+The workflow includes:
+- Pricing service checks.
+- Backend tests.
+- Frontend tests and build.
+- Docker image builds.
+- Trivy vulnerability scanning.
+- A staging deployment placeholder.
+
+**CI/CD status:** The GitHub Actions workflow has been executed successfully. The pricing, backend, frontend, and image security jobs passed in the successful run.
+
+Trivy scanning is configured to check HIGH and CRITICAL vulnerabilities in container images. The pricing image was rebuilt with updated system packages, and its latest local scan reported no HIGH or CRITICAL findings.
+
+The `deploy-staging` job is currently a placeholder. The application has not been deployed to a production or staging hosting environment.
+
+## Environment Variables
+
+The root `.env` file is used by Docker Compose. Refer to `.env.example` for the configuration template.
+
+Important variables include:
 
 | Variable | Purpose |
 |---|---|
-| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | Database credentials |
-| `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` | Token signing secrets (required) |
-| `PAYMENT_WEBHOOK_SECRET` | HMAC secret for MockPay webhooks (required) |
-| `HOLD_TTL_MINUTES` | Room hold length (default 10) |
-| `LOG_LEVEL` | `info` / `debug` / `warn` |
+| `POSTGRES_USER` | PostgreSQL username |
+| `POSTGRES_PASSWORD` | PostgreSQL password |
+| `POSTGRES_DB` | Database name |
+| `JWT_ACCESS_SECRET` | Access-token signing secret |
+| `JWT_REFRESH_SECRET` | Refresh-token signing secret |
+| `PAYMENT_WEBHOOK_SECRET` | MockPay webhook HMAC secret |
+| `HOLD_TTL_MINUTES` | Room hold duration |
+| `LOG_LEVEL` | Application logging level |
 
-Backend (`backend/.env.example`) additionally supports: `DATABASE_URL`, `REDIS_URL`, `PRICING_SERVICE_URL`, `PRICING_TIMEOUT_MS`, `JWT_ACCESS_TTL`, `JWT_REFRESH_TTL_DAYS`, `CORS_ORIGINS`, `COOKIE_SECURE`, `SEARCH_CACHE_TTL_SEC`, `RUN_MIGRATIONS`, `IN_PROCESS_SWEEPER`, `WORKER_INTERVAL_MS`, and the mock switches `MOCKPAY_WEBHOOKS`, `MOCKPAY_DUPLICATE_WEBHOOKS`, `MOCKPAY_REFUNDS_FAIL`, `INVENTORY_PROVIDER_MODE` (`ok`/`down`/`slow`), `MOCK_EMAIL_FILE`, `MOCK_EMAIL_FAIL`.
+The backend also supports database, Redis, pricing-service, CORS, cookie-security, worker, and mock integration configuration.
 
-Frontend: `BACKEND_URL` (build time; where `/api/*` is proxied).
+Never commit real `.env` secrets to GitHub.
 
-## Database
+## Database and Seed Data
 
-* Schema: `backend/src/db/migrations/001_init.sql` (applied by `npm run migrate`, tracked in `schema_migrations`). ER diagram in [ARCHITECTURE.md](docs/ARCHITECTURE.md#database-er-diagram).
-* Seed: `npm run seed` (reset) / `npm run seed:if-empty`. Creates 10 users across 4 roles, 10 properties in 8 destinations (Goa ×2, Jaipur, Alleppey, Manali, Mumbai ×2, Dubai, Bali, Paris), 22 room types, 2–3 rate plans each, seasonal rates, 240 days of nightly inventory, ~140 reservations in consistent states (completed, checked-in, confirmed, cancelled with refunds, a pending cancellation request) with payments, itineraries and notifications.
+PostgreSQL is the primary database and stores application and reservation records.
 
-## Architecture in brief
+- Database schema: `backend/src/db/migrations/001_init.sql`
+- Migration tracking: `schema_migrations`
+- Seed implementation: backend database seed scripts.
 
-Next.js UI → Express modular monolith (system of record owner) → PostgreSQL; FastAPI is a **stateless** pricing/search/analytics engine that receives facts from Express and returns computations; Redis caches searches; a worker process expires holds, reconciles payments and sends the e-mail outbox. Full diagrams: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+The synthetic seed dataset includes:
+- Demo users across four roles.
+- Multiple hotel properties and destinations.
+- Room types and rate plans.
+- Seasonal rates and nightly inventory.
+- Reservations in different lifecycle states.
+- Payments, itineraries, and notifications.
 
-### Important business rules and where they are enforced
+The seed data is designed to support functional demonstrations and booking workflow testing.
 
-| Rule | Enforcement |
-|---|---|
-| No double booking of the last unit | Per-night inventory rows locked `FOR UPDATE` in date order + `CHECK (booked + held <= total)` |
-| Inventory held during checkout | `POST /holds` moves units to `held_units` for 10 min |
-| Expired holds release inventory | Worker + API sweeper (`SKIP LOCKED`); unpaid reservation → `expired` |
-| Confirm only after successful payment | Held → booked conversion happens in the same transaction as the successful payment result |
-| Payment failure never confirms | Reservation → `payment_failed`, hold kept for retry until expiry |
-| Cancellation updates booking + inventory | One transaction; `inventory_applied` flag prevents double release |
-| Refund status recorded | `refunds` table with state machine `pending → processing → completed | failed`, webhook + manual updates, audit log |
-| Duplicate bookings/payments safe | Idempotency keys on holds and payments, one reservation per hold, webhook event de-dup, unique refund per payment/reason |
-| Users see only their bookings | Ownership check, 404 for others; staff scoped by role; managers by property ownership |
-| Managers manage only their properties | Every manager query scoped by `manager_id` (admins exempt) |
+## Mocked Integrations
 
-Inventory consistency strategy and double-booking prevention are explained step by step in [ARCHITECTURE.md › Inventory consistency strategy](docs/ARCHITECTURE.md#inventory-consistency-strategy-how-double-booking-is-prevented).
-
-## Mocked integrations
-
-| Integration | What it is here | Real-world replacement |
+| Integration | Current Implementation | Possible Real Integration |
 |---|---|---|
-| **Payments — MockPay sandbox** (`backend/src/integrations/paymentGateway.js`) | In-process simulation: test cards, idempotency keys, HMAC-signed asynchronous webhooks (optionally duplicated), ambiguous timeouts, refunds. **No real provider, no real money.** State is in memory and resets when the API restarts. | Razorpay / Stripe test mode behind the same adapter interface |
-| **E-mail** (`emailAdapter.js`) | Writes messages to the log (optionally a file) via a transactional outbox drained by the worker. Nothing is actually sent. | SMTP / SES / SendGrid |
-| **Hotel inventory provider** (`inventoryProvider.js`) | Mock channel manager returning deterministic stop-sell nights, with `down`/`slow` modes for outage drills. | Real channel-manager API |
-| **Geocoding** (`geocoder.js`) | Offline gazetteer of the seeded cities. | Google / Mapbox / Nominatim |
-| **Maps** | OpenStreetMap public embed (no key). Falls back to the address text when coordinates are missing. | — (real, but third-party) |
-| **Images** | Unsplash URLs; the UI shows a neutral placeholder if an image can't load. | Own media storage |
+| Payments | MockPay sandbox with simulated cards, webhooks, and refunds | Razorpay / Stripe |
+| Email | Transactional outbox and log-based email adapter | SMTP / SES / SendGrid |
+| Hotel Inventory | Mock channel manager with outage simulation | Real channel-manager API |
+| Geocoding | Offline gazetteer for seeded cities | Google Maps / Mapbox / Nominatim |
+| Maps | OpenStreetMap public embed | Third-party map provider |
+| Images | Unsplash image URLs with placeholders | Dedicated media storage |
 
-## Known limitations
+These integrations are intentionally mocked. No real payments are processed and no real emails are sent.
 
-* **Not deployed**, no Git history, no CI run — by instruction. Deployment requirements are documented in [DEPLOYMENT.md](docs/DEPLOYMENT.md); the CI workflow is in `.github/workflows/ci.yml` but has never executed. Assessments 10, 11 and 14 are therefore *prepared*, not completed.
-* **Docker images were not built or run in the development environment** (the base images could not be pulled — container registries were blocked from that environment). `docker compose config` validates, and every service was run natively with the same commands and ports; please run `docker compose up --build` as the first check.
-* MockPay keeps provider-side state in memory, so a payment stuck in `initiated` across an API restart reconciles to "failed / not found".
-* Search loads up to 500 matching properties and ranks them in the pricing service — fine for this catalogue, would need SQL-side pagination at scale.
-* No browser E2E suite (Playwright) and no load test; UI was verified manually with headless Chrome.
-* Currency is INR for every property (international taxes use synthetic flat rates; not tax advice). Stay dates are hotel-local calendar dates; cancellation deadlines use the property's time zone.
-* Images and the map need internet access in the browser.
+## Known Limitations
 
-## Project structure
+- The application is not deployed to a public production environment.
+- The staging deployment workflow is currently a placeholder.
+- Payment provider state is stored in memory and resets when the API restarts.
+- Search ranking is suitable for the synthetic catalogue; larger datasets would require database-level pagination and optimization.
+- Playwright browser E2E automation and load testing are not included.
+- Currency is INR across the synthetic property dataset.
+- Images and map embeds require browser internet access.
 
-```
+## Project Structure
+
+```text
 tripsphere/
-├── backend/            Express API, worker, migrations, seed, Jest tests, OpenAPI spec
-├── pricing-service/    FastAPI pricing/search/analytics, Pytest, benchmark, sample I/O
-├── frontend/           Next.js app (traveler site + manager/support/admin portals), Vitest
-├── postman/            Postman collection (+ generator script)
-├── docs/               Architecture, RCAs, deployment, Git workflow, coverage, test results, screenshots
-├── .github/workflows/  CI pipeline (prepared, not executed)
+│
+├── backend/
+│   ├── src/
+│   │   ├── db/
+│   │   ├── integrations/
+│   │   ├── routes/
+│   │   └── ...
+│   └── tests/
+│
+├── pricing-service/
+│   ├── app/
+│   ├── requirements.txt
+│   └── ...
+│
+├── frontend/
+│   ├── app/
+│   ├── components/
+│   └── ...
+│
+├── postman/
+│   └── TripSphere.postman_collection.json
+│
+├── docs/
+│   ├── screenshots/
+│   ├── test-results/
+│   ├── ARCHITECTURE.md
+│   ├── INCIDENTS.md
+│   ├── DEPLOYMENT.md
+│   ├── GIT_WORKFLOW.md
+│   └── ASSESSMENT_COVERAGE.md
+│
+├── .github/
+│   └── workflows/
+│       └── ci.yml
+│
 ├── docker-compose.yml
-└── .env.example
+├── .env.example
+└── README.md
 ```
+
+## Project Documentation
+
+Additional technical documentation is available in the repository:
+
+- `docs/ARCHITECTURE.md` — System architecture, database ER diagrams, booking flows, and inventory consistency.
+- `docs/INCIDENTS.md` — Incident scenarios and root-cause analyses.
+- `docs/DEPLOYMENT.md` — Deployment architecture and instructions.
+- `docs/GIT_WORKFLOW.md` — Git collaboration and workflow documentation.
+- `docs/ASSESSMENT_COVERAGE.md` — Technical assessment requirement coverage.
+- `docs/test-results/` — Automated test outputs.
+- `docs/screenshots/` — Application screenshots and demonstration evidence.
+- `pricing-service/README.md` — Pricing service documentation.
+
+---
+
+**TripSphere — A full-stack travel booking platform focused on reservation consistency, secure access control, payment workflows, and reliable hotel inventory management.**
