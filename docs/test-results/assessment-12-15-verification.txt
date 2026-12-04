@@ -1,0 +1,53 @@
+﻿TripSphere — Assessment 12 and Assessment 15 Verification
+Date: 05 Dec 2026
+
+ASSESSMENT 12 — RESERVATION TESTING
+
+Focused command:
+npm test -- --runTestsByPath tests/pricing.test.js --runInBand
+
+Result:
+1 test suite passed
+8 tests passed
+0 failures
+
+New deterministic cases:
+1. todayIn returns the correct hotel-local calendar date for Asia/Kolkata and America/New_York.
+2. localToUtc converts hotel-local check-in wall times correctly for both timezones.
+3. Cancellation is free immediately before and exactly at the 48-hour threshold.
+4. Cancellation inside the 48-hour threshold is charged the configured late fee.
+5. Cancellation after the hotel-local check-in instant is charged in full.
+
+The existing pricing tests were retained and passed in the same suite.
+
+ASSESSMENT 15 — INCIDENT SIMULATION
+
+Focused regression command:
+npm test -- --runTestsByPath tests/incidents.test.js tests/consistency.test.js tests/payments.test.js tests/cancellation.test.js --runInBand
+
+Result:
+4 test suites passed
+25 tests passed
+0 failures
+
+Existing incident coverage:
+INC-01 — Double booking and inventory invariant audit.
+INC-02 — Stale search inventory and hold revalidation.
+INC-03 — Payment mismatch, late payment success, duplicate callbacks and reconciliation.
+INC-04 — Refund provider failure, cancellation completion and retry.
+INC-05 — Channel-manager outage and recovery; pricing outage fallback is tested in pricing.test.js.
+
+COMPLETE BACKEND VERIFICATION
+
+Command:
+npm test
+
+Result:
+10 test suites passed
+67 tests passed
+0 failures
+81.669 seconds
+
+Incident descriptions, reproduction steps, root causes, fixes and prevention notes are maintained in docs/INCIDENTS.md.
+
+These are controlled simulations using synthetic data, not real production incidents.

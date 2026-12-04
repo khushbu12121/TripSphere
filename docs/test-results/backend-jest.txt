@@ -1,5 +1,18 @@
+﻿TripSphere Backend Jest + Supertest
+Latest verification: 05 Dec 2026
+
+Command:
+npm test
+
 Test Suites: 10 passed, 10 total
-Tests:       63 passed, 63 total
+Tests:       67 passed, 67 total
 Snapshots:   0 total
-Time:        14.101 s
-Ran all test suites.
+Time:        81.669 seconds
+
+Includes four added deterministic tests for:
+- Hotel-local calendar date versus UTC date.
+- Hotel-local check-in wall-time conversion to UTC.
+- Free-cancellation threshold immediately before and exactly at 48 hours.
+- Late/full-fee cancellation immediately after the hotel-local check-in instant.
+
+All existing backend test suites passed in the same complete run.

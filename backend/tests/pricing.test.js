@@ -59,3 +59,66 @@ describe('Pricing engine integration', () => {
     await expect(pricingClient.quote({ ...CASES[0], rate_plan: { name: 'Long', min_nights: 5 } })).rejects.toMatchObject({ status: 422 });
   });
 });
+
+const { todayIn, localToUtc } = require('../src/lib/dates');
+
+describe('Hotel-local timezone and cancellation boundaries', () => {
+  test('todayIn uses the hotel-local calendar date, not the UTC date', () => {
+    const instant = new Date('2027-01-10T00:30:00.000Z');
+
+    expect(todayIn('Asia/Kolkata', instant)).toBe('2027-01-10');
+    expect(todayIn('America/New_York', instant)).toBe('2027-01-09');
+  });
+
+  test('localToUtc converts hotel check-in wall time correctly', () => {
+    expect(localToUtc('2027-01-10', '14:00', 'Asia/Kolkata').toISOString())
+      .toBe('2027-01-10T08:30:00.000Z');
+
+    expect(localToUtc('2027-01-10', '14:00', 'America/New_York').toISOString())
+      .toBe('2027-01-10T19:00:00.000Z');
+  });
+
+  test('48-hour free cancellation boundary is exact', () => {
+    const checkInAt = localToUtc('2027-01-10', '14:00', 'America/New_York');
+
+    const base = {
+      total_amount: '10000.00',
+      check_in_at: checkInAt.toISOString(),
+      free_cancel_hours: 48,
+      late_fee_pct: '50',
+      is_refundable: true,
+    };
+
+    const quoteAt = (millisecondsBeforeCheckIn) =>
+      local.cancellationFee({
+        ...base,
+        cancel_at: new Date(checkInAt.getTime() - millisecondsBeforeCheckIn).toISOString(),
+      });
+
+    const beforeBoundary = quoteAt(48 * 60 * 60 * 1000 + 1);
+    const exactBoundary = quoteAt(48 * 60 * 60 * 1000);
+    const insideBoundary = quoteAt(48 * 60 * 60 * 1000 - 1);
+
+    expect(beforeBoundary.policy_applied).toBe('free_cancellation');
+    expect(exactBoundary.policy_applied).toBe('free_cancellation');
+    expect(insideBoundary.policy_applied).toBe('late_cancellation');
+    expect(insideBoundary.fee).toBe('5000.00');
+  });
+
+  test('cancellation after hotel-local check-in time charges the full amount', () => {
+    const checkInAt = localToUtc('2027-01-10', '14:00', 'Asia/Kolkata');
+
+    const result = local.cancellationFee({
+      total_amount: '10000.00',
+      check_in_at: checkInAt.toISOString(),
+      cancel_at: new Date(checkInAt.getTime() + 1).toISOString(),
+      free_cancel_hours: 48,
+      late_fee_pct: '50',
+      is_refundable: true,
+    });
+
+    expect(result.policy_applied).toBe('after_check_in');
+    expect(result.fee).toBe('10000.00');
+    expect(result.refund_amount).toBe('0.00');
+  });
+});
